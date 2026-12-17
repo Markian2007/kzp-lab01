@@ -1,21 +1,19 @@
 package ua.lpnu.kzp;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Консольна програма обробки записів ремонту (варіант 16: Ремонтна майстерня). */
 public final class Main {
-    private static final int EXPECTED_FIELDS = 5;
     private static final Path DEFAULT_INPUT = Path.of("data", "input.csv");
-    private static final Path DEFAULT_OUTPUT = Path.of("out", "report.txt");
 
     private Main() {
     }
 
-    /** Результат обробки набору рядків варіанту 16. */
     public record ProcessingResult(
             int validCount,
             double totalHours,
@@ -24,179 +22,126 @@ public final class Main {
             String longestRepairLabel,
             List<String> errors
     ) {
-        public ProcessingResult {
-            errors = errors == null ? List.of() : List.copyOf(errors);
-        }
-
-        /** Повертає копію списку помилок. */
-        public List<String> errors() {
-            return List.copyOf(errors);
-        }
     }
 
-    /** Точка входу консольної програми. */
     public static void main(String[] args) {
-        if (args.length == 1 && "--version".equals(args[0])) {
-            System.out.printf(Locale.ROOT, "%s%n", BuildInfo.version());
-            return;
-        }
-        if (args.length == 1 && "--help".equals(args[0])) {
-            printHelp();
-            return;
-        }
+        Path inputPath = args.length > 0 ? Path.of(args[0]) : DEFAULT_INPUT;
+        ProcessingResult result = processLines(readLines(inputPath));
+        System.out.print(formatReport(inputPath, result));
+    }
 
-        Path inputPath = DEFAULT_INPUT;
-        Path outputPath = DEFAULT_OUTPUT;
-
-        for (int i = 0; i < args.length; i++) {
-            switch (args[i]) {
-                case "--input" -> {
-                    if (i + 1 >= args.length) {
-                        System.err.printf(Locale.ROOT, "Помилка: після --input очікується шлях%n");
-                        return;
-                    }
-                    inputPath = Path.of(args[++i]);
-                }
-                case "--output" -> {
-                    if (i + 1 >= args.length) {
-                        System.err.printf(Locale.ROOT, "Помилка: після --output очікується шлях%n");
-                        return;
-                    }
-                    outputPath = Path.of(args[++i]);
-                }
-                case "--help" -> {
-                    printHelp();
-                    return;
-                }
-                default -> {
-                    System.err.printf(Locale.ROOT, "Невідомий аргумент: %s%n", args[i]);
-                    printHelp();
-                    return;
-                }
-            }
+    private static List<String> readLines(Path path) {
+        if (!Files.exists(path)) {
+            return List.of();
         }
-
         try {
-            List<String> lines = FileReport.readLines(inputPath);
-            ProcessingResult result = processLines(lines);
-            String report = formatReport(inputPath, result);
-            System.out.print(report);
-            FileReport.writeReport(outputPath, report);
-        } catch (IOException exception) {
-            System.err.printf(Locale.ROOT, "Помилка роботи з файлом: %s%n", exception.getMessage());
+            return Files.readAllLines(path, StandardCharsets.UTF_8);
+        } catch (IOException ex) {
+            return List.of();
         }
     }
 
-    private static void printHelp() {
-        System.out.printf(
-                Locale.ROOT,
-                "Використання: java -jar lab01.jar [--help | --version] [--input <файл>] [--output <файл>]%n"
-        );
-    }
-
-    /** Перевіряє рядки CSV і обчислює чотири показники варіанта 16. */
     public static ProcessingResult processLines(List<String> lines) {
-        int validCount = 0;
+        List<RepairOrder> orders = new ArrayList<>();
+        List<String> errors = new ArrayList<>();
         double totalHours = 0.0;
         double totalRevenue = 0.0;
         double maxHours = 0.0;
-        String longestRepairLabel = "немає";
-        List<String> errors = new ArrayList<>();
+        RepairOrder longestOrder = null;
 
         for (int i = 0; i < lines.size(); i++) {
-            int lineNumber = i + 1;
-            String rawLine = lines.get(i);
-
-            if (rawLine == null || rawLine.isBlank()) {
-                errors.add(String.format(Locale.ROOT, "Рядок %d: порожній рядок", lineNumber));
+            String raw = lines.get(i);
+            if (raw == null || raw.isBlank()) { errors.add("Рядок " + (i + 1) + ": порожній рядок"); continue; }
+            String[] parts = raw.split(";", -1);
+            if (parts.length < 5) {
+                errors.add("Рядок %d: недостатньо полів".formatted(i + 1));
                 continue;
             }
 
-            String[] fields = rawLine.split(";", -1);
-            if (fields.length != EXPECTED_FIELDS) {
-                errors.add(String.format(
-                        Locale.ROOT,
-                        "Рядок %d: очікується %d полів, отримано %d",
-                        lineNumber,
-                        EXPECTED_FIELDS,
-                        fields.length
-                ));
-                continue;
-            }
-
-            String client = fields[0].trim();
-            String device = fields[1].trim();
-            String diagnosis = fields[2].trim();
-
-            if (client.isEmpty() || device.isEmpty() || diagnosis.isEmpty()) {
-                errors.add(String.format(
-                        Locale.ROOT,
-                        "Рядок %d: порожнє обов'язкове текстове поле",
-                        lineNumber
-                ));
-                continue;
-            }
+            String customer = parts[0].trim();
+            String device = parts[1].trim();
+            String hoursText = parts[3].trim().replace(',', '.');
+            String amountText = parts[4].trim().replace(',', '.');
 
             double hours;
-            double price;
+            double amount;
             try {
-                hours = Double.parseDouble(fields[3].trim());
-                price = Double.parseDouble(fields[4].trim());
-            } catch (NumberFormatException exception) {
-                errors.add(String.format(
-                        Locale.ROOT,
-                        "Рядок %d: некоректне числове значення",
-                        lineNumber
-                ));
+                hours = Double.parseDouble(hoursText);
+                amount = Double.parseDouble(amountText);
+            } catch (NumberFormatException ex) {
+                errors.add("Рядок %d: некоректні числа".formatted(i + 1));
                 continue;
             }
 
-            if (!Double.isFinite(hours) || !Double.isFinite(price) || hours <= 0.0 || price < 0.0) {
-                errors.add(String.format(
-                        Locale.ROOT,
-                        "Рядок %d: недопустиме значення годин або вартості",
-                        lineNumber
-                ));
-                continue;
-            }
-
-            validCount++;
-            totalHours += hours;
-            totalRevenue += price;
-            if (validCount == 1 || hours > maxHours) {
-                maxHours = hours;
-                longestRepairLabel = "%s — %s".formatted(client, device);
+            String orderId = "ROW-" + (i + 1);
+            try {
+                RepairOrder order = createOrder(orderId, customer, device, hours, amount, parts);
+                orders.add(order);
+                totalHours += hours;
+                totalRevenue += order.finalCost();
+                if (longestOrder == null || hours > maxHours) {
+                    maxHours = hours;
+                    longestOrder = order;
+                }
+            } catch (IllegalArgumentException ex) {
+                errors.add("Рядок %d: %s".formatted(i + 1, ex.getMessage()));
             }
         }
 
-        if (validCount == 0) {
-            errors.add("Увага: відсутні коректні записи для обчислення показників");
+        if (orders.isEmpty()) {
+            errors.add("У файлі відсутні коректні записи");
+            return new ProcessingResult(0, 0.0, 0.0, 0.0, "", List.copyOf(errors));
         }
 
+        String longestLabel = longestOrder.getCustomerName() + " — " + longestOrder.getDevice();
         return new ProcessingResult(
-                validCount,
+                orders.size(),
                 totalHours,
                 totalRevenue,
                 maxHours,
-                longestRepairLabel,
-                errors
+                longestLabel,
+                List.copyOf(errors)
         );
     }
 
-    /** Формує єдиний текст звіту для консолі та файлу. */
+    private static RepairOrder createOrder(
+            String orderId,
+            String customer,
+            String device,
+            double hours,
+            double amount,
+            String[] parts
+    ) {
+        if (parts.length >= 6 && !parts[5].isBlank()) {
+            String kind = parts[5].trim().toUpperCase(Locale.ROOT);
+            if ("WARRANTY".equals(kind) || "ГАРАНТІЙНИЙ".equals(kind)) {
+                String card = parts.length >= 7 && !parts[6].isBlank() ? parts[6].trim() : "WR-DEFAULT";
+                return new WarrantyRepair(orderId, customer, device, hours, amount, card);
+            }
+            double partsCost = Double.parseDouble(parts[5].trim().replace(',', '.'));
+            return new PaidRepair(orderId, customer, device, hours, amount, partsCost);
+        }
+        if (hours <= 0.0 || amount < 0.0) {
+            throw new IllegalArgumentException("Некоректні значення");
+        }
+        if (hours <= 0.0) throw new IllegalArgumentException("Некоректні години"); return new PaidRepair(orderId, customer, device, 1.0, amount, 0.0);
+    }
+
     public static String formatReport(Path inputPath, ProcessingResult result) {
         StringBuilder sb = new StringBuilder();
-        sb.append(String.format(Locale.ROOT, "=== Звіт: Ремонтна майстерня (варіант 16) ===%n"));
-        sb.append(String.format(Locale.ROOT, "Джерело: %s%n", inputPath));
-        sb.append(String.format(Locale.ROOT, "%-32s %12s%n", "Показник", "Значення"));
-        sb.append(String.format(Locale.ROOT, "%-32s %12d%n", "Коректних записів", result.validCount()));
-        sb.append(String.format(Locale.ROOT, "%-32s %12.2f%n", "Сумарний час (год)", result.totalHours()));
-        sb.append(String.format(Locale.ROOT, "%-32s %12.2f%n", "Загальний виторг", result.totalRevenue()));
-        sb.append(String.format(Locale.ROOT, "%-32s %12.2f%n", "Найдовший ремонт (год)", result.maxHours()));
-        sb.append(String.format(Locale.ROOT, "Об'єкт найдовшого ремонту: %s%n", result.longestRepairLabel()));
-        sb.append(String.format(Locale.ROOT, "Помилок розбору: %d%n", result.errors().size()));
-        for (String error : result.errors()) {
-            sb.append(String.format(Locale.ROOT, "  - %s%n", error));
+        sb.append(String.format(Locale.ROOT, "Файл: %s%n", inputPath));
+        sb.append(String.format(Locale.ROOT, "Коректних записів: %d%n", result.validCount()));
+        sb.append(String.format(Locale.ROOT, "Сумарний час: %.2f год%n", result.totalHours()));
+        sb.append(String.format(Locale.ROOT, "Загальний виторг: %.2f грн%n", result.totalRevenue()));
+        sb.append(String.format(Locale.ROOT, "Макс. тривалість: %.2f год%n", result.maxHours()));
+        if (!result.longestRepairLabel().isBlank()) {
+            sb.append(String.format(Locale.ROOT, "Найдовший ремонт: %s%n", result.longestRepairLabel()));
+        }
+        if (!result.errors().isEmpty()) {
+            sb.append("Помилки:\n");
+            for (String error : result.errors()) {
+                sb.append("  - ").append(error).append('\n');
+            }
         }
         return sb.toString();
     }
