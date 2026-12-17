@@ -6,9 +6,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Консольна програма обробки записів ремонту (варіант 16: Ремонтна майстерня). */
+/**
+ * Консольна програма обробки записів ремонту (варіант 16: Ремонтна майстерня).
+ */
 public final class Main {
-    private static final int EXPECTED_FIELDS = 5;
     private static final Path DEFAULT_INPUT = Path.of("data", "input.csv");
     private static final Path DEFAULT_OUTPUT = Path.of("out", "report.txt");
 
@@ -22,8 +23,7 @@ public final class Main {
             double totalRevenue,
             double maxHours,
             String longestRepairLabel,
-            List<String> errors
-    ) {
+            List<String> errors) {
         public ProcessingResult {
             errors = errors == null ? List.of() : List.copyOf(errors);
         }
@@ -90,97 +90,58 @@ public final class Main {
     private static void printHelp() {
         System.out.printf(
                 Locale.ROOT,
-                "Використання: java -jar lab01.jar [--help | --version] [--input <файл>] [--output <файл>]%n"
-        );
+                "Використання: java -jar lab01.jar [--help | --version] [--input <файл>] [--output <файл>]%n");
     }
 
-    /** Перевіряє рядки CSV і обчислює чотири показники варіанта 16. */
+    /**
+     * Перевіряє рядки CSV через {@link RepairOrder} і обчислює чотири показники
+     * варіанта 16.
+     */
     public static ProcessingResult processLines(List<String> lines) {
-        int validCount = 0;
-        double totalHours = 0.0;
-        double totalRevenue = 0.0;
-        double maxHours = 0.0;
-        String longestRepairLabel = "немає";
+        List<RepairOrder> orders = new ArrayList<>();
         List<String> errors = new ArrayList<>();
 
         for (int i = 0; i < lines.size(); i++) {
             int lineNumber = i + 1;
             String rawLine = lines.get(i);
-
-            if (rawLine == null || rawLine.isBlank()) {
-                errors.add(String.format(Locale.ROOT, "Рядок %d: порожній рядок", lineNumber));
-                continue;
-            }
-
-            String[] fields = rawLine.split(";", -1);
-            if (fields.length != EXPECTED_FIELDS) {
-                errors.add(String.format(
-                        Locale.ROOT,
-                        "Рядок %d: очікується %d полів, отримано %d",
-                        lineNumber,
-                        EXPECTED_FIELDS,
-                        fields.length
-                ));
-                continue;
-            }
-
-            String client = fields[0].trim();
-            String device = fields[1].trim();
-            String diagnosis = fields[2].trim();
-
-            if (client.isEmpty() || device.isEmpty() || diagnosis.isEmpty()) {
-                errors.add(String.format(
-                        Locale.ROOT,
-                        "Рядок %d: порожнє обов'язкове текстове поле",
-                        lineNumber
-                ));
-                continue;
-            }
-
-            double hours;
-            double price;
             try {
-                hours = Double.parseDouble(fields[3].trim());
-                price = Double.parseDouble(fields[4].trim());
-            } catch (NumberFormatException exception) {
+                orders.add(RepairOrder.fromCsv(rawLine));
+            } catch (IllegalArgumentException exception) {
                 errors.add(String.format(
                         Locale.ROOT,
-                        "Рядок %d: некоректне числове значення",
-                        lineNumber
-                ));
-                continue;
-            }
-
-            if (!Double.isFinite(hours) || !Double.isFinite(price) || hours <= 0.0 || price < 0.0) {
-                errors.add(String.format(
-                        Locale.ROOT,
-                        "Рядок %d: недопустиме значення годин або вартості",
-                        lineNumber
-                ));
-                continue;
-            }
-
-            validCount++;
-            totalHours += hours;
-            totalRevenue += price;
-            if (validCount == 1 || hours > maxHours) {
-                maxHours = hours;
-                longestRepairLabel = "%s — %s".formatted(client, device);
+                        "Рядок %d: %s",
+                        lineNumber,
+                        exception.getMessage()));
             }
         }
 
-        if (validCount == 0) {
+        double totalHours = 0.0;
+        double totalRevenue = 0.0;
+        double maxHours = 0.0;
+        String longestRepairLabel = "немає";
+
+        for (int i = 0; i < orders.size(); i++) {
+            RepairOrder order = orders.get(i);
+            HoursPrice metrics = order.toHoursPrice();
+            totalHours += metrics.hours();
+            totalRevenue += metrics.price();
+            if (i == 0 || metrics.hours() > maxHours) {
+                maxHours = metrics.hours();
+                longestRepairLabel = "%s — %s".formatted(order.getClient(), order.getDevice());
+            }
+        }
+
+        if (orders.isEmpty()) {
             errors.add("Увага: відсутні коректні записи для обчислення показників");
         }
 
         return new ProcessingResult(
-                validCount,
+                orders.size(),
                 totalHours,
                 totalRevenue,
                 maxHours,
                 longestRepairLabel,
-                errors
-        );
+                errors);
     }
 
     /** Формує єдиний текст звіту для консолі та файлу. */
