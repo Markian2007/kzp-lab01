@@ -20,8 +20,15 @@ public final class Main {
             double totalRevenue,
             double maxHours,
             String longestRepairLabel,
-            List<String> errors
-    ) {
+            List<String> errors) {
+        public ProcessingResult {
+            errors = errors == null ? List.of() : List.copyOf(errors);
+        }
+
+        @Override
+        public List<String> errors() {
+            return List.copyOf(errors);
+        }
     }
 
     public static void main(String[] args) {
@@ -51,7 +58,10 @@ public final class Main {
 
         for (int i = 0; i < lines.size(); i++) {
             String raw = lines.get(i);
-            if (raw == null || raw.isBlank()) { errors.add("Рядок " + (i + 1) + ": порожній рядок"); continue; }
+            if (raw == null || raw.isBlank()) {
+                errors.add("Рядок " + (i + 1) + ": порожній рядок");
+                continue;
+            }
             String[] parts = raw.split(";", -1);
             if (parts.length < 5) {
                 errors.add("Рядок %d: недостатньо полів".formatted(i + 1));
@@ -100,8 +110,7 @@ public final class Main {
                 totalRevenue,
                 maxHours,
                 longestLabel,
-                List.copyOf(errors)
-        );
+                List.copyOf(errors));
     }
 
     private static RepairOrder createOrder(
@@ -110,8 +119,7 @@ public final class Main {
             String device,
             double hours,
             double amount,
-            String[] parts
-    ) {
+            String[] parts) {
         if (parts.length >= 6 && !parts[5].isBlank()) {
             String kind = parts[5].trim().toUpperCase(Locale.ROOT);
             if ("WARRANTY".equals(kind) || "ГАРАНТІЙНИЙ".equals(kind)) {
@@ -124,7 +132,9 @@ public final class Main {
         if (hours <= 0.0 || amount < 0.0) {
             throw new IllegalArgumentException("Некоректні значення");
         }
-        if (hours <= 0.0) throw new IllegalArgumentException("Некоректні години"); return new PaidRepair(orderId, customer, device, 1.0, amount, 0.0);
+        if (hours <= 0.0)
+            throw new IllegalArgumentException("Некоректні години");
+        return new PaidRepair(orderId, customer, device, 1.0, amount, 0.0);
     }
 
     public static String formatReport(Path inputPath, ProcessingResult result) {
