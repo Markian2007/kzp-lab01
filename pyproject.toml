@@ -3,9 +3,9 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "kzp-lab06-repair"
-version = "0.1.0"
-description = "CSV report for Repair Shop (variant 16)"
+name = "kzp-oop-report"
+version = "0.2.0"
+description = "Object-oriented Python data report for repair shop (variant 16)"
 requires-python = ">=3.11"
 dependencies = []
 
@@ -13,7 +13,8 @@ dependencies = []
 dev = ["pytest>=8.0", "ruff>=0.8", "build>=1.2"]
 
 [project.scripts]
-kzp-lab06 = "kzp_lab06.cli:main"
+kzp-lab06-report = "kzp_lab06.cli:main"
+kzp-oop-report = "kzp_lab07.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -24,7 +25,12 @@ pythonpath = ["src"]
 
 [tool.ruff]
 line-length = 100
-exclude = ["build", "dist", ".venv", ".venv-*"]
+target-version = "py312"
+exclude = ["build", "dist", ".venv", ".venv-*", ".pytest_cache", ".ruff_cache"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "B", "UP"]
+
+[tool.ruff.format]
+quote-style = "double"
+line-ending = "lf"
